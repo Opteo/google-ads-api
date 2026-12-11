@@ -442,6 +442,65 @@ describe("streamed error responses", () => {
     });
   });
 
+  it("keeps a token refresh error from queryStream instead of parsing its body as a stream", async () => {
+    const customer = newCustomer({});
+    const refreshError = Object.assign(new Error("invalid_grant"), {
+      response: {
+        status: 400,
+        data: { error: "invalid_grant", error_description: "Bad Request" },
+      },
+    });
+    jest.spyOn(customer, "getAccessToken").mockRejectedValue(refreshError);
+
+    const consume = async () => {
+      for await (const _row of customer.queryStream(mockGaqlQuery)) {
+        // no rows expected
+      }
+    };
+
+    await expect(consume()).rejects.toBe(refreshError);
+  });
+
+  it("keeps a token refresh error from reportStream", async () => {
+    const customer = newCustomer({});
+    const refreshError = Object.assign(new Error("invalid_grant"), {
+      response: { status: 400, data: { error: "invalid_grant" } },
+    });
+    jest.spyOn(customer, "getAccessToken").mockRejectedValue(refreshError);
+
+    const consume = async () => {
+      for await (const _row of customer.reportStream(mockReportOptions)) {
+        // no rows expected
+      }
+    };
+
+    await expect(consume()).rejects.toBe(refreshError);
+  });
+
+  it("keeps the API message when a streamed request fails with a parsed JSON body", async () => {
+    const customer = newCustomer({});
+    mockGetAccessToken(customer);
+    axiosMock.onPost().reply(403, {
+      error: {
+        code: 403,
+        message: "The caller does not have permission",
+        status: "PERMISSION_DENIED",
+      },
+    });
+
+    const consume = async () => {
+      for await (const _row of customer.queryStream(mockGaqlQuery)) {
+        // no rows expected
+      }
+    };
+
+    const error = await consume().catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      message: "The caller does not have permission",
+      cause: { status: "PERMISSION_DENIED" },
+    });
+  });
+
   it("rejects with the parser error when the error response is not JSON", async () => {
     const customer = newCustomer({});
     mockGetAccessToken(customer);
