@@ -533,11 +533,22 @@ export class Customer extends ServiceFactory {
   }
 
   private async handleStreamError(e: any) {
-    if (!e?.response?.data) {
+    const data = e?.response?.data;
+    if (!data) {
       throw this.restError(e);
     }
+    // Errors raised before the stream opens, such as a failed OAuth token
+    // refresh (`invalid_grant`), carry an already-parsed body. Passing that
+    // body to stream-chain would replace the original error with
+    // "Item #0 is not a proper stream", so only parse actual streams.
+    if (typeof data.pipe !== "function") {
+      throw this.restError(
+        e,
+        typeof data.error === "object" ? data.error : undefined
+      );
+    }
     // The error is a stream, so some effort is required to parse it.
-    const stream = e.response.data as any;
+    const stream = data;
 
     const pipeline = chain([
       stream,
