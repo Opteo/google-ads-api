@@ -12,6 +12,13 @@ const fieldDataTypes = parse(fieldDataTypesString);
 const decamelizeCache = new Map<string, string>();
 const fieldTypeCache = new Map<string, string>();
 
+// V8 can exhaust the transitions from {} in applications with many dependencies.
+// A dedicated constructor lets repeated REST messages share a shape even then.
+const RestObject = function () {
+  // Fields are assigned in response order by transformObject.
+} as unknown as new () => Record<string, unknown>;
+RestObject.prototype = Object.prototype;
+
 const isObject = (value: unknown) =>
   typeof value === "object" && value !== null;
 
@@ -47,7 +54,7 @@ export const decamelizeKeys = (input: any) => {
   }
 
   function transformObject(obj: Record<string, any>, parentPath?: string) {
-    const output: Record<string, any> = {};
+    const output = new RestObject();
 
     for (const key of Object.keys(obj)) {
       const rawValue = obj[key];
